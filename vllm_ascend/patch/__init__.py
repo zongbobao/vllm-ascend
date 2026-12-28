@@ -1371,3 +1371,45 @@
 # upstreamed to vLLM and this patch removed.
 # Worker retry returns a structured result, consumed before the completion vote.
 # Recovery-result API demo (maintainer fork): https://github.com/fangyuchu/vllm/pull/323
+#
+# ** File: platform/patch_mistral4_config.py **
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#   1. `vllm.config.model.ModelConfig._verify_quantization`
+#   2. `vllm_ascend.quantization.utils.maybe_auto_detect_quantization`
+#    Why:
+#       Mistral-Small-4 (target and native EAGLE draft) ships per-tensor FP8
+#       weights whose format is unsupported on Ascend A2 and must be dequantized
+#       to BF16 at load time.
+#    How:
+#       Intercept upstream per-tensor FP8 validation for Mistral-Small-4 and
+#       native EAGLE checkpoints on NPU, and prevent post-config auto-detection
+#       from re-enabling FP8.
+#    Related PR (if no, explain why):
+#       https://github.com/vllm-project/vllm/pull/77151 (upstream HF Mistral 4
+#       model registration and MLA detection); FP8 dequantization is NPU-specific.
+#    Future Plan:
+#       Remove this patch once Ascend natively supports Mistral per-tensor FP8
+#       checkpoints.
+#
+# ** File: worker/patch_mistral4.py **
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#   1. `vllm.model_executor.models.mistral4.Mistral4Model.load_weights`
+#      (attached when upstream vLLM provides `Mistral4Model`)
+#   2. `vllm.model_executor.layers.attention.MLAAttention.get_kv_cache_spec`
+#      (vLLM v0.34.0) or `.get_kv_cache_config` (vLLM main)
+#   3. `vllm.model_executor.models.mistral_large_3_eagle.EagleMistralLarge3ForCausalLM.__init__` / `.load_weights`
+#    Why:
+#       Native Mistral-Small-4 FP8 checkpoints store scalar dense scales and
+#       per-expert scales that must be dequantized to BF16 on NPU. Furthermore,
+#       CANN FIA V4 requires 512-rank physical MLA KV caches rather than
+#       Mistral-Small-4's semantic 256-rank latents.
+#    How:
+#       Dequantize per-tensor FP8 weights to BF16 at load time, align 256-rank
+#       MLA layers on the Mistral EAGLE draft model to a 512-rank physical KV
+#       cache, and expose the multimodal text-embedding helpers.
+#    Related PR (if no, explain why):
+#       https://github.com/vllm-project/vllm/pull/77151 (upstream HF Mistral 4
+#       model registration); FP8 dequantization and 512-rank MLA KV padding are
+#       NPU-specific.
+#    Future Plan:
+#       Remove once native FP8 and 256-rank MLA KV kernels are supported on NPU.

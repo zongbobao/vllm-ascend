@@ -121,3 +121,4 @@ import vllm_ascend.patch.platform.patch_single_type_kv_cache_manager  # noqa: F4
 import vllm_ascend.patch.platform.patch_kv_cache_coordinator  # noqa: F401,E402
 
 import vllm_ascend.patch.platform.patch_mamba_manager  # noqa: F401,E402
+import vllm_ascend.patch.platform.patch_mistral4_config  # noqa: F401,E402
