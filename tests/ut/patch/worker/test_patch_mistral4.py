@@ -319,3 +319,31 @@ def test_eagle_multimodal_embedding_interface_is_complete() -> None:
         eagle.embed_input_ids(torch.tensor([1, 2])),
         torch.tensor([[1.0], [2.0]]),
     )
+
+
+def test_quantized_mistral4_bypasses_fp8_dequant_iter(monkeypatch) -> None:
+    received: list[tuple[str, torch.Tensor]] = []
+
+    def fake_original_load_weights(_self, weights):
+        received.extend(weights)
+        return {name for name, _ in received}
+
+    monkeypatch.setattr(patch_mistral4, "current_platform", SimpleNamespace(device_name="npu"))
+    monkeypatch.setattr(patch_mistral4, "_ORIGINAL_LOAD_WEIGHTS", fake_original_load_weights)
+
+    model = SimpleNamespace(quant_config=object())
+    int8_weight = torch.zeros((4, 4), dtype=torch.int8)
+    int8_scale = torch.ones((4, 1), dtype=torch.float32)
+    sample_weights = [
+        ("layers.0.mlp.experts.0.gate_proj.weight", int8_weight),
+        ("layers.0.mlp.experts.0.gate_proj.weight_scale", int8_scale),
+    ]
+
+    loaded = patch_mistral4._patched_load_weights(model, sample_weights)
+
+    assert loaded == {
+        "layers.0.mlp.experts.0.gate_proj.weight",
+        "layers.0.mlp.experts.0.gate_proj.weight_scale",
+    }
+    assert received[0][1].dtype == torch.int8
+    assert received[1][0].endswith(".weight_scale")

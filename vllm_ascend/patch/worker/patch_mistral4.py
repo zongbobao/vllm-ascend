@@ -155,7 +155,10 @@ def _patched_load_weights(
     weights: Iterable[tuple[str, torch.Tensor]],
 ) -> set[str]:
     assert _ORIGINAL_LOAD_WEIGHTS is not None
-    if current_platform.device_name == "npu":
+    quant_config = getattr(self, "quant_config", None)
+    if quant_config is None:
+        quant_config = getattr(getattr(self, "vllm_config", None), "quant_config", None)
+    if current_platform.device_name == "npu" and quant_config is None:
         weights = _fp8_dequant_weight_iter(weights)
     return _ORIGINAL_LOAD_WEIGHTS(self, weights)
 
