@@ -145,6 +145,7 @@ def _fp8_dequant_weight_iter(
     )
 
 
+_ORIGINAL_MISTRAL4_INIT = Mistral4Model.__init__ if Mistral4Model is not None else None
 _ORIGINAL_LOAD_WEIGHTS = Mistral4Model.load_weights if Mistral4Model is not None else None
 _ORIGINAL_EAGLE_INIT = EagleMistralLarge3ForCausalLM.__init__
 _ORIGINAL_EAGLE_LOAD_WEIGHTS = EagleMistralLarge3ForCausalLM.load_weights
@@ -244,6 +245,23 @@ def _pad_mistral4_mla_layers(root: torch.nn.Module, label: str) -> None:
             label,
             MISTRAL_EAGLE_KV_LORA_RANK,
         )
+
+
+def _patched_mistral4_init(
+    self: Any,
+    *,
+    vllm_config,
+    prefix: str = "",
+) -> None:
+    assert _ORIGINAL_MISTRAL4_INIT is not None
+    _ORIGINAL_MISTRAL4_INIT(self, vllm_config=vllm_config, prefix=prefix)
+    if current_platform.device_name != "npu":
+        return
+    _pad_mistral4_mla_layers(self, "Mistral 4 target")
+
+
+if Mistral4Model is not None:
+    Mistral4Model.__init__ = _patched_mistral4_init
 
 
 def _patched_eagle_init(

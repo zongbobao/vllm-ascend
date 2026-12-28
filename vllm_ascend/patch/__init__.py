@@ -1394,7 +1394,7 @@
 #
 # ** File: worker/patch_mistral4.py **
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-#   1. `vllm.model_executor.models.mistral4.Mistral4Model.load_weights`
+#   1. `vllm.model_executor.models.mistral4.Mistral4Model.__init__` / `.load_weights`
 #      (attached when upstream vLLM provides `Mistral4Model`)
 #   2. `vllm.model_executor.layers.attention.MLAAttention.get_kv_cache_spec`
 #      (vLLM v0.34.0) or `.get_kv_cache_config` (vLLM main)
@@ -1405,11 +1405,13 @@
 #       ModelSlim W8A8 INT8 checkpoints (`--quantization ascend`) carry their own
 #       INT8 `.weight_scale` tensors and must bypass FP8 dequantization.
 #       Furthermore, CANN FIA V4 requires 512-rank physical MLA KV caches rather
-#       than Mistral-Small-4's semantic 256-rank latents.
+#       than Mistral-Small-4's semantic 256-rank latents (for both target and
+#       EAGLE draft layers to enable absorbed MLA and PD disaggregation).
 #    How:
 #       Guard FP8 dequantization with `quant_config is None`, align 256-rank MLA
-#       layers on the Mistral EAGLE draft model to a 512-rank physical KV cache,
-#       and expose the multimodal text-embedding helpers.
+#       layers on both Mistral4 target (when upstream `Mistral4Model` is
+#       available) and EAGLE draft models to a 512-rank physical KV cache, and
+#       expose the multimodal text-embedding helpers.
 #    Related PR (if no, explain why):
 #       https://github.com/vllm-project/vllm/pull/77151 (upstream HF Mistral 4
 #       model registration); FP8 dequantization and 512-rank MLA KV padding are
